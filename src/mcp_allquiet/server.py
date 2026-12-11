@@ -103,7 +103,8 @@ mcp = MCPServer("allquiet", instructions=INSTRUCTIONS, lifespan=lifespan)
 
 
 def _operation(method: str, path: str) -> dict[str, Any]:
-    op = PATHS.get(path, {}).get(method.lower())
+    # the spec and the docs show paths with the prefix, the catalog drops it
+    op = PATHS.get(path.removeprefix(PREFIX), {}).get(method.lower())
     if op is None:
         raise ToolError(
             f"{method} {path} is not an All Quiet API operation. Use list_operations."
@@ -233,6 +234,7 @@ async def _request(
     query: dict[str, Any] | None = None,
     body: Any = None,
 ) -> httpx2.Response:
+    path = path.removeprefix(PREFIX)
     _operation(method, path)
     r = await ctx.request_context.lifespan_context.request(
         method, _fill(path, path_params or {}), params=query, json=body
@@ -315,7 +317,8 @@ async def call_read(
     return _body(await _request(ctx, "GET", path, path_params, query))
 
 
-@mcp.tool(annotations=WRITE, structured_output=False)
+# destructive: PUT replaces whole objects such as mappings and routings
+@mcp.tool(annotations=DELETE, structured_output=False)
 async def call_write(
     ctx: Context[httpx2.AsyncClient],
     method: Literal["POST", "PUT", "PATCH"],
@@ -490,6 +493,52 @@ async def who_is_on_call(
     """Who is on call, per team, with escalation tier."""
     query = _params(TeamIds=team_ids, UserIds=user_ids, Timestamp=timestamp)
     return _body(await _request(ctx, "GET", "/on-call", query=query))
+
+
+@mcp.tool(annotations=WRITE, structured_output=False)
+async def test_inbound_integration(
+    ctx: Context[httpx2.AsyncClient],
+    integration_id: str,
+    payload: Annotated[
+        dict[str, Any], Field(description="JSON alert body, as the source sends it")
+    ],
+) -> str:
+    """POST a sample payload to an inbound integration's own webhook, then list the
+    payloads All Quiet recorded for it. The POST opens a REAL incident and pages
+    on-call unless the integration is muted: test against an integration created
+    muted (isMuted)."""
+    integration = (
+        await _request(ctx, "GET", "/inbound-integration/{id}", {"id": integration_id})
+    ).json()
+    # the URL comes from the API, never from the model, and must stay on All Quiet
+    url = httpx2.URL(integration.get("webhookUrl") or "")
+    base = ctx.request_context.lifespan_context.base_url.host
+    if url.scheme != "https" or not (url.host == base or url.host.endswith("." + base)):
+        raise ToolError(f"Integration has no https webhook URL on {base}.")
+    # a client of its own: the webhook must never see the API key
+    async with httpx2.AsyncClient(timeout=30, transport=_transport) as http:
+        hook = await http.post(url, json=payload)
+    listed = await _request(
+        ctx,
+        "GET",
+        "/inbound-integration/{integrationId}/payloads/search/list",
+        {"integrationId": integration_id},
+        {"Limit": 5},
+    )
+    return json.dumps(
+        {
+            "webhook_status": hook.status_code,
+            "webhook_response": hook.text[:MAX_ERROR_CHARS],
+            "is_muted": integration.get("isMuted"),
+            "latest_payloads": [
+                {k: p.get(k) for k in ("id", "createdAt", "incidentId")}
+                for p in listed.json().get("payloads") or []
+            ],
+            "note": "Ingestion can lag. If the payload is missing, read "
+            "/inbound-integration/{integrationId}/payloads/search/list with call_read.",
+        },
+        ensure_ascii=False,
+    )
 
 
 def main() -> None:
