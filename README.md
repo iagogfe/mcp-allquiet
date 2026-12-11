@@ -10,9 +10,10 @@ Built on the official MCP Python SDK v2 (`mcp` 2.x). Not affiliated with All Qui
 
 ## Why
 
-All Quiet has a complete public API (136 operations) but no official MCP server. Exposing one tool per operation would put 136 tool schemas into the model's context before the first question. This server ships **10 tools**:
+All Quiet has a complete public API (136 operations) but no official MCP server. Exposing one tool per operation would put 136 tool schemas into the model's context before the first question. This server ships **11 tools**:
 
 - **5 incident tools** for the on-call loop, returning compact summaries.
+- **1 integration test tool** that sends a sample alert to an inbound integration's webhook.
 - **5 generic tools** driven by the bundled OpenAPI spec, which reach every other operation (teams, schedules, overrides, integrations, routing, status pages, maintenance windows...).
 
 ## Install
@@ -63,6 +64,7 @@ Keys spanning several organizations need the `organizationId` query parameter on
 | `create_incident` | Open an incident | write |
 | `update_incident` | Record an action (resolve, acknowledge, comment...) and/or change severity | write |
 | `who_is_on_call` | Current (or past) on-call per team, with escalation tier | read |
+| `test_inbound_integration` | `POST` a sample payload to an inbound integration's own webhook (URL read from the API, must be `https://` on the All Quiet host, sent without the API key), then list the payloads it recorded. **Opens a real incident unless the integration is muted**: create a muted integration for tests | write |
 | `list_operations` | Search the 136 API operations, with the key scope each needs | read |
 | `describe_operation` | Parameters and request body schema of one operation | read |
 | `call_read` | `GET` any operation | read |

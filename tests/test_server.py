@@ -482,6 +482,76 @@ async def test_who_is_on_call_maps_filters(client, api):
     assert "UserIds" not in req.url.params
 
 
+# --- test_inbound_integration ---------------------------------------------
+
+INTEGRATION_PATH = "/api/public/v1/inbound-integration/int-1"
+
+
+def integration(webhook_url):
+    return httpx2.Response(
+        200, json={"id": "int-1", "isMuted": True, "webhookUrl": webhook_url}
+    )
+
+
+@pytest.mark.anyio
+async def test_inbound_integration_posts_to_its_webhook_without_key(client, api):
+    api.routes = {
+        INTEGRATION_PATH: integration("https://allquiet.app/api/webhook/tok-1"),
+        "/api/webhook/tok-1": httpx2.Response(202, text="accepted"),
+        f"{INTEGRATION_PATH}/payloads/search/list": httpx2.Response(
+            200,
+            json={
+                "payloads": [
+                    {"id": "p-1", "createdAt": "2026-01-01T10:00:00Z", "data": "{}"}
+                ],
+                "hasMore": False,
+            },
+        ),
+    }
+    text, is_error = await call(
+        client,
+        "test_inbound_integration",
+        integration_id="int-1",
+        payload={"title": "synthetic"},
+    )
+    assert not is_error
+    get, post, listed = api.requests
+    assert (get.method, get.url.path) == ("GET", INTEGRATION_PATH)
+    assert str(post.url) == "https://allquiet.app/api/webhook/tok-1"
+    assert "authorization" not in post.headers
+    assert json.loads(post.content) == {"title": "synthetic"}
+    assert listed.url.params["Limit"] == "5"
+    out = json.loads(text)
+    assert (out["webhook_status"], out["is_muted"]) == (202, True)
+    assert out["latest_payloads"] == [
+        {"id": "p-1", "createdAt": "2026-01-01T10:00:00Z", "incidentId": None}
+    ]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "webhook_url",
+    [
+        None,
+        "http://allquiet.app/api/webhook/tok-1",
+        "https://evil.test/api/webhook/tok-1",
+        "https://allquiet.app.evil.test/api/webhook/tok-1",
+        "https://evilallquiet.app/api/webhook/tok-1",
+        "https://allquiet.app@evil.test/api/webhook/tok-1",
+    ],
+)
+async def test_inbound_integration_refuses_foreign_webhook_url(
+    client, api, webhook_url
+):
+    api.routes = {INTEGRATION_PATH: integration(webhook_url)}
+    _, is_error = await call(
+        client, "test_inbound_integration", integration_id="int-1", payload={}
+    )
+    assert is_error
+    [only_the_get] = api.requests
+    assert only_the_get.url.path == INTEGRATION_PATH
+
+
 @pytest.mark.anyio
 async def test_tool_annotations_mark_reads_and_deletes(client):
     tools = {t.name: t for t in (await client.list_tools()).tools}
@@ -489,3 +559,9 @@ async def test_tool_annotations_mark_reads_and_deletes(client):
     assert tools["call_delete"].annotations.destructive_hint is True
     assert tools["call_write"].annotations.read_only_hint is not True
     assert tools["call_write"].annotations.destructive_hint is True
+    hook = tools["test_inbound_integration"].annotations
+    assert (hook.read_only_hint, hook.destructive_hint, hook.open_world_hint) == (
+        False,
+        False,
+        True,
+    )
