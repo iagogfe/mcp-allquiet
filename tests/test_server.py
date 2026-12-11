@@ -488,3 +488,4 @@ async def test_tool_annotations_mark_reads_and_deletes(client):
     assert tools["call_read"].annotations.read_only_hint is True
     assert tools["call_delete"].annotations.destructive_hint is True
     assert tools["call_write"].annotations.read_only_hint is not True
+    assert tools["call_write"].annotations.destructive_hint is True

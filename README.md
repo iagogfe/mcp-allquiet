@@ -66,7 +66,7 @@ Keys spanning several organizations need the `organizationId` query parameter on
 | `list_operations` | Search the 136 API operations, with the key scope each needs | read |
 | `describe_operation` | Parameters and request body schema of one operation | read |
 | `call_read` | `GET` any operation | read |
-| `call_write` | `POST` / `PUT` / `PATCH` any operation (JSON bodies) | write |
+| `call_write` | `POST` / `PUT` / `PATCH` any operation (JSON bodies). `PUT` replaces the whole object | destructive |
 | `call_delete` | `DELETE` any operation | destructive |
 
 Tools carry MCP annotations (`readOnlyHint`, `destructiveHint`), so clients can ask before writes and deletes.

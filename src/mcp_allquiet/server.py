@@ -317,7 +317,8 @@ async def call_read(
     return _body(await _request(ctx, "GET", path, path_params, query))
 
 
-@mcp.tool(annotations=WRITE, structured_output=False)
+# destructive: PUT replaces whole objects such as mappings and routings
+@mcp.tool(annotations=DELETE, structured_output=False)
 async def call_write(
     ctx: Context[httpx2.AsyncClient],
     method: Literal["POST", "PUT", "PATCH"],
