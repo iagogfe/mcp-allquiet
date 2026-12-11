@@ -103,7 +103,8 @@ mcp = MCPServer("allquiet", instructions=INSTRUCTIONS, lifespan=lifespan)
 
 
 def _operation(method: str, path: str) -> dict[str, Any]:
-    op = PATHS.get(path, {}).get(method.lower())
+    # the spec and the docs show paths with the prefix, the catalog drops it
+    op = PATHS.get(path.removeprefix(PREFIX), {}).get(method.lower())
     if op is None:
         raise ToolError(
             f"{method} {path} is not an All Quiet API operation. Use list_operations."
@@ -233,6 +234,7 @@ async def _request(
     query: dict[str, Any] | None = None,
     body: Any = None,
 ) -> httpx2.Response:
+    path = path.removeprefix(PREFIX)
     _operation(method, path)
     r = await ctx.request_context.lifespan_context.request(
         method, _fill(path, path_params or {}), params=query, json=body

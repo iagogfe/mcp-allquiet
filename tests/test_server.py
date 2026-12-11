@@ -136,6 +136,24 @@ async def test_base_url_env_selects_eu_region(api, monkeypatch):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("path", ["/auth/me", "/api/public/v1/auth/me"])
+async def test_call_read_accepts_path_with_or_without_prefix(client, api, path):
+    _, is_error = await call(client, "call_read", path=path)
+    assert not is_error
+    assert api.requests[0].url.path == "/api/public/v1/auth/me"
+
+
+@pytest.mark.anyio
+async def test_describe_operation_accepts_prefixed_path(client):
+    plain, _ = await call(client, "describe_operation", method="GET", path="/on-call")
+    prefixed, is_error = await call(
+        client, "describe_operation", method="GET", path="/api/public/v1/on-call"
+    )
+    assert not is_error
+    assert prefixed == plain
+
+
+@pytest.mark.anyio
 async def test_path_params_are_encoded_as_one_segment(client, api):
     await call(
         client,
