@@ -1,0 +1,15 @@
+{
+  "versao": 1,
+  "aplicado": "2026-12-24",
+  "preset": "medio",
+  "linear": {"time": "LAB", "projeto": "mcp-allquiet", "id": "2ced2ed9-6ea6-4ab0-be1b-1f55bb27f03b"},
+  "pendencias": [
+    "confirmar produto (docs/PRODUCT.md)",
+    "confirmar preset de seguranca (docs/SECURITY.md)",
+    "confirmar como verificar ao vivo (organizacao e chave de teste)",
+    "deploy automatico: publicacao no PyPI depende de release manual (LAB)",
+    "server.py e test_server.py passam de 500 linhas",
+    "codigo usa Any e dict sem tipo e tem funcoes acima de 20 linhas",
+    "sem logging estruturado"
+  ]
+}
